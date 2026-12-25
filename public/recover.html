@@ -24,10 +24,27 @@ Download every copy that shows expenses, then send the file.</p>
 // Read-only: lists every Expenses copy kept in this browser and offers each as a file.
 const out = document.getElementById('out');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function save(name, text) {
-  const file = new File([text], name, { type: 'application/json' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: name }).catch(() => {});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+// Several ways out, because phones differ: copy as text, share as text, share a .txt file, or download.
+function say(box, msg) { box.querySelector('.msg').textContent = msg; }
+function actions(box, name, text) {
+  const add = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => fn().catch(e => say(box, label + ' did not work: ' + (e && e.message || e))); box.append(b); };
+  add('Copy', async () => { await navigator.clipboard.writeText(text); say(box, 'Copied. Paste it into an email or chat to yourself.'); });
+  add('Share as text', async () => { await navigator.share({ title: name, text }); say(box, 'Shared.'); });
+  add('Share as file', async () => {
+    const file = new File([text], name.replace(/\.json$/, '.txt'), { type: 'text/plain' });
+    if (!navigator.canShare || !navigator.canShare({ files: [file] })) throw new Error('this browser cannot share files');
+    await navigator.share({ files: [file], title: name }); say(box, 'Shared.');
+  });
+  add('Download', async () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' })); a.download = name;
+    document.body.append(a); a.click(); a.remove(); say(box, 'Download started: check Chrome ⋮ > Downloads.');
+  });
+  add('Show text', async () => {
+    let t = box.querySelector('textarea');
+    if (!t) { t = document.createElement('textarea'); t.readOnly = true; t.value = text; t.style.cssText = 'width:100%;height:160px;margin-top:10px;font:12px monospace'; box.append(t); }
+    t.focus(); t.select(); say(box, 'Text selected: long-press it and choose Copy.');
+  });
+  const m = document.createElement('div'); m.className = 'msg t2'; m.style.marginTop = '8px'; box.append(m);
 }
 let keys = [];
 try { keys = Object.keys(localStorage).filter(k => k.startsWith('expenses.')); } catch (e) { out.textContent = 'Could not read this phone\'s storage: ' + e.message; }
@@ -42,14 +59,15 @@ if (!found.length && keys.length) out.innerHTML = '<div class="card">No saved ex
 for (const f of found) {
   const d = document.createElement('div'); d.className = 'card' + (f.n ? ' good' : '');
   d.innerHTML = `<b>${f.n} expenses</b>${f.snap ? ' (sync record)' : ''}<div class="t2">${esc(f.k)}</div>` +
-    (f.cats ? `<div class="t2">Latest expense: ${esc(f.last)} · Categories: ${esc(f.cats.join(', '))}</div>` : '') +
-    `<button>Download / share</button>`;
-  d.querySelector('button').onclick = () => save(`expenses-recovered-${f.n}.json`, localStorage.getItem(f.k));
+    (f.cats ? `<div class="t2">Latest expense: ${esc(f.last)} · Categories: ${esc(f.cats.join(', '))}</div>` : '');
+  actions(d, `expenses-recovered-${f.n}.json`, localStorage.getItem(f.k));
   out.append(d);
 }
-const all = document.createElement('button'); all.className = 'alt'; all.textContent = 'Download everything (for checking)';
-all.onclick = () => { const o = {}; for (const k of keys) o[k] = localStorage.getItem(k); save('expenses-all-storage.json', JSON.stringify(o)); };
-if (keys.length) out.append(all);
+if (keys.length) {
+  const o = {}; for (const k of keys) o[k] = localStorage.getItem(k);
+  const d = document.createElement('div'); d.className = 'card'; d.innerHTML = '<b>Everything</b><div class="t2">All saved Expenses data, for checking</div>';
+  actions(d, 'expenses-all-storage.json', JSON.stringify(o)); out.append(d);
+}
 else if (!out.textContent) out.innerHTML = '<div class="card">Nothing from the Expenses app is stored in this browser. If you use the app from the home screen, open this page in Chrome on the same phone.</div>';
 </script>
 </body>
