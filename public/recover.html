@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recover data</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.45 system-ui, sans-serif; margin: 0; padding: 16px; max-width: 640px; }
+  h1 { font-size: 22px; margin: 4px 0 8px; }
+  .card { border: 1px solid #8884; border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
+  .t2 { opacity: .7; font-size: 14px; word-break: break-all; }
+  .good { border-color: #22c55e; }
+  button { font: inherit; padding: 10px 14px; border-radius: 10px; border: 0; background: #3b82f6; color: #fff; margin: 8px 8px 0 0; }
+  button.alt { background: #64748b; }
+</style>
+</head>
+<body>
+<h1>Recover data from this phone</h1>
+<p class="t2">This page only reads what the Expenses app saved on this phone. It does not change or send anything.
+Download every copy that shows expenses, then send the file.</p>
+<div id="out"></div>
+<script>
+// Read-only: lists every Expenses copy kept in this browser and offers each as a file.
+const out = document.getElementById('out');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function save(name, text) {
+  const file = new File([text], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: name }).catch(() => {});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+}
+let keys = [];
+try { keys = Object.keys(localStorage).filter(k => k.startsWith('expenses.')); } catch (e) { out.textContent = 'Could not read this phone\'s storage: ' + e.message; }
+const found = [];
+for (const k of keys) {
+  let v; try { v = JSON.parse(localStorage.getItem(k)); } catch { continue; }
+  if (v && Array.isArray(v.expenses)) found.push({ k, n: v.expenses.length, cats: (v.categories || []).map(c => c.name), last: v.expenses.map(x => x.date).sort().pop() || '-' });
+  else if (v && v.expenses && typeof v.expenses === 'object') found.push({ k, n: Object.keys(v.expenses).length, snap: true });
+}
+found.sort((a, b) => b.n - a.n);
+if (!found.length && keys.length) out.innerHTML = '<div class="card">No saved expenses found on this phone.</div>';
+for (const f of found) {
+  const d = document.createElement('div'); d.className = 'card' + (f.n ? ' good' : '');
+  d.innerHTML = `<b>${f.n} expenses</b>${f.snap ? ' (sync record)' : ''}<div class="t2">${esc(f.k)}</div>` +
+    (f.cats ? `<div class="t2">Latest expense: ${esc(f.last)} · Categories: ${esc(f.cats.join(', '))}</div>` : '') +
+    `<button>Download / share</button>`;
+  d.querySelector('button').onclick = () => save(`expenses-recovered-${f.n}.json`, localStorage.getItem(f.k));
+  out.append(d);
+}
+const all = document.createElement('button'); all.className = 'alt'; all.textContent = 'Download everything (for checking)';
+all.onclick = () => { const o = {}; for (const k of keys) o[k] = localStorage.getItem(k); save('expenses-all-storage.json', JSON.stringify(o)); };
+if (keys.length) out.append(all);
+else if (!out.textContent) out.innerHTML = '<div class="card">Nothing from the Expenses app is stored in this browser. If you use the app from the home screen, open this page in Chrome on the same phone.</div>';
+</script>
+</body>
+</html>
